@@ -30,7 +30,7 @@
                     <p class="post-meta">Published 18 December 2026</p>
                   </header>
         <div class="post-body">
-<p>I liked a simple idea in the <a href="https://arxiv.org/abs/2608.28262">SinkSLOT paper</a>. Sorting makes one-dimensional transport fast. The resulting matches can still be poor in the original space. SinkSLOT uses them to propose pairs, then solves transport on those pairs using the original costs. I wanted to try this for Wasserstein-over-Wasserstein (WoW), where matching two batches of clouds also means matching the points within each paired cloud.</p>
+<p>I liked the idea in the <a href="https://arxiv.org/abs/2608.28262">SinkSLOT paper</a> of using one-dimensional matches to choose which pairs Sinkhorn considers. Sorting finds those matches quickly. Points that look close in a projection can be far apart in the original space, so the final solve uses the original costs on the selected pairs. I wanted to try this for Wasserstein-over-Wasserstein (WoW), where matching two batches of clouds also means matching the points within each paired cloud.</p>
 <p>WoW has come up in three projects with collaborators.</p>
 <ol type="1">
 <li><strong>Comparing distributions of point clouds.</strong> WoW measures how far apart two batches of shapes are by matching clouds across the batches (see <a href="https://arxiv.org/abs/2509.22138">our double-sliced Wasserstein paper</a>).</li>
