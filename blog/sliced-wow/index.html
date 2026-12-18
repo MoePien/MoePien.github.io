@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <meta name="description" content="Using double-sliced Wasserstein to pick candidate pairs, then solving transport on those pairs." />
+    <meta name="description" content="A sparse solver for matching point clouds and the points inside them." />
     <title>Keeping the transport plans from slicing · Moritz Piening</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -26,64 +26,67 @@
         <header class="post-header">
           <p class="post-topline"></p>
           <h1>Keeping the transport plans from slicing</h1>
-          <p class="post-deck">Using double-sliced Wasserstein to pick candidate pairs, then solving transport on those pairs.</p>
+          <p class="post-deck">A sparse solver for matching point clouds and the points inside them.</p>
                     <p class="post-meta">Published 18 December 2026</p>
                   </header>
         <div class="post-body">
-<p>I read the <a href="https://arxiv.org/abs/2608.28262">SinkSLOT paper</a> recently and liked the idea of using slices to decide which pairs are worth looking at. Exact Wasserstein-over-Wasserstein (WoW) gets expensive quickly. Slicing is fast because the transport on each line is just a sort. A good match on that line can still be a pretty bad match in the original space. SinkSLOT uses the sliced plans to build a small graph and solves transport on that graph. I wanted to try the same idea at both levels of WoW.</p>
-<p>WoW has come up in a few things we’ve worked on together.</p>
+<p>I liked a simple idea in the <a href="https://arxiv.org/abs/2608.28262">SinkSLOT paper</a>. Sorting makes one-dimensional transport fast. The resulting matches can still be poor in the original space. SinkSLOT uses them to propose pairs, then solves transport on those pairs using the original costs. I wanted to try this for Wasserstein-over-Wasserstein (WoW), where matching two batches of clouds also means matching the points within each paired cloud.</p>
+<p>WoW has come up in three projects with collaborators.</p>
 <ol type="1">
-<li><strong>Comparing distributions of point clouds.</strong> A batch can contain a range of shapes. WoW compares two batches by matching the clouds as well as the points inside them (see <a href="https://arxiv.org/abs/2509.22138">our double-sliced Wasserstein paper</a>).</li>
-<li><strong>Training generative models for point clouds.</strong> Nested couplings give flow matching pairs of clouds and correspondences between their points (see <a href="https://arxiv.org/abs/2605.08424">Generalized Wasserstein Flow Matching</a>).</li>
-<li><strong>Comparing language models.</strong> In <a href="https://arxiv.org/abs/2610.06513">SOL</a>, each text is a cloud of contextual token embeddings. Comparing distributions of those clouds gives a way to evaluate generated text against reference text.</li>
+<li><strong>Comparing distributions of point clouds.</strong> WoW measures how far apart two batches of shapes are by matching clouds across the batches (see <a href="https://arxiv.org/abs/2509.22138">our double-sliced Wasserstein paper</a>).</li>
+<li><strong>Training generative models for point clouds.</strong> Nested transport supplies flow matching with pairs of clouds and the point correspondences within each pair (see <a href="https://arxiv.org/abs/2605.08424">Generalized Wasserstein Flow Matching</a>).</li>
+<li><strong>Evaluating language models.</strong> <a href="https://arxiv.org/abs/2610.06513">SOL</a> represents each text as a cloud of contextual token embeddings and compares the distribution of generated texts with a reference distribution.</li>
 </ol>
 <h2 id="one-slice">A recap of double-sliced Wasserstein</h2>
 
-<p>The construction in <a href="https://arxiv.org/abs/2509.22138">our ICLR paper on DSW</a> uses two projections to make the cloud comparison cheaper. A double slice first projects every cloud onto the same line. Sorting the projected points gives one quantile curve per cloud. Taking the inner product of each curve with the same Gaussian-process draw gives one score per cloud. Sort the two batches of scores and match equal ranks. Keeping track of the cloud labels turns that last sort into one outer transport plan.</p>
+<p>Double-sliced Wasserstein (DSW) starts by projecting every cloud onto the same line (see <a href="https://arxiv.org/abs/2509.22138">our ICLR paper</a>). Sorting the projected points gives a quantile curve for each cloud. Taking the inner product of each curve with the same random function drawn from a Gaussian process gives one score per cloud.</p>
+<p>Sorting the scores in both batches and matching equal ranks gives a cloud-to-cloud assignment. Squared DSW averages the squared costs of these projected matches over the slices.</p>
 <figure>
   <a href="assets/dsw-plan.svg"><img src="assets/dsw-plan.svg" alt="Five source and five target clouds are projected along one direction, represented by quantile steps, and scored against one Gaussian-process function. Colored points on two scalar axes are matched by rank." width="756" height="241" /></a>
-  <figcaption>One double slice, drawn in the spirit of Figure 1 of SOL. The little cloud panels show each cloud in a local view. The quantiles and scores use the original coordinates.</figcaption>
+  <figcaption>The layout follows <a href="https://arxiv.org/pdf/2610.06513v3#page=3">Figure 1 of SOL</a>. The cloud thumbnails are centered for display. The quantiles and scores use the original coordinates.</figcaption>
 </figure>
 
-<p>DSW averages the costs seen in the slices. For ordinary sliced transport, lifting the plans back to the original space and averaging them gives a coupling for empirical measures (see <a href="https://arxiv.org/abs/2410.12176">Expected Sliced Transport Plans</a>). This construction also extends to general measures, including continuous ones (see <a href="https://arxiv.org/abs/2508.01243">Sliced Transport Plans</a>). How closely these couplings approximate optimal transport depends on the geometry captured by the projections. A slice budget that works in one ambient dimension may give different accuracy in another.</p>
+<p>In ordinary sliced transport, lifting each plan back to the original space and averaging the plans gives a coupling for empirical measures (see <a href="https://arxiv.org/abs/2410.12176">Expected Sliced Transport Plans</a>). The same idea extends to general measures, including continuous ones (see <a href="https://arxiv.org/abs/2508.01243">Sliced Transport Plans</a>). The quality of the approximation depends on the geometry the projections capture, so the same number of slices can give different accuracy in different dimensions.</p>
 <h2 id="sparse-ot">From sliced plans to sparse OT</h2>
 
-<p>Exact WoW starts by matching points for every possible pair of clouds. With 64 clouds in each batch, that is 4,096 point-matching problems before choosing the 64 cloud pairs. The sparse version uses <span class="math inline">\(L\)</span> double slices to propose cloud pairs and keeps every pair that appears in at least one slice. Inside each retained pair, <span class="math inline">\(K\)</span> ordinary slices propose point pairs in the same way. The final assignments use original-space distances on the retained edges.</p>
+<p>Exact WoW computes the cheapest point assignment for every possible cloud pair, then uses those costs to match the clouds. Two batches of 64 clouds require 4,096 point assignments.</p>
+<p>The sparse solver keeps the cloud pairs proposed by <span class="math inline">\(L\)</span> double slices. Within each of those pairs, it keeps the point pairs proposed by <span class="math inline">\(K\)</span> ordinary slices. It solves the point assignments using squared Euclidean distances on the retained edges, then uses those costs to match the clouds.</p>
 <figure>
   <a href="assets/sparse-support.svg"><img src="assets/sparse-support.svg" alt="Three five-by-five permutation matrices yield a union of 13 candidate cloud pairs. Five are picked by the outer assignment. A highlighted pair opens a nine-by-nine inner graph with 24 point edges, of which nine are selected." width="756" height="245" /></a>
-  <figcaption>Rows are source indices and columns are target indices. The dots are the chosen edges. The zoom opens the point-level graph inside one chosen cloud pair.</figcaption>
+  <figcaption>Rows are sources and columns are targets. Shaded cells are candidate pairs, and dots mark the final assignments. The zoom shows the point pairs inside one selected cloud pair.</figcaption>
 </figure>
 
-<p><a href="https://arxiv.org/abs/2608.28262">SinkSLOT</a> uses the averaged plan as a reference for an entropic solve. The nested solver here uses the set of proposed pairs at each level and solves unregularized assignments. Each slice already supplies a complete matching, so the union always has a feasible one. Its original-space cost is an upper bound on the exact optimum, up to numerical precision.</p>
+<p><a href="https://arxiv.org/abs/2608.28262">SinkSLOT</a> uses the averaged plan as a reference for entropic transport. Here, the solver uses the candidate pairs in unregularized assignments. Each slice supplies a complete matching, so the restricted problems remain feasible. The resulting nested matching costs at least as much as exact squared WoW, up to numerical precision.</p>
 <h2 id="circles">Interpolation in 2D</h2>
 
-<p>The first example follows the circles in our flow-matching paper (see <a href="https://arxiv.org/html/2605.08424v2#S4.SS2">Figure 1 of Generalized Wasserstein Flow Matching</a>). Eight small rings grow from radius 0.5 to 2 and move up by 10. Once the clouds and points are matched, each point is placed at <span class="math inline">\((1-t)x+ty\)</span> for its matched endpoints <span class="math inline">\(x\)</span> and <span class="math inline">\(y\)</span>.</p>
+<p>Eight rings with 30 points each grow from radius 0.5 to 2 and move up by 10 (see <a href="https://arxiv.org/html/2605.08424v2#S4.SS2">Figure 1 of Generalized Wasserstein Flow Matching</a>). For a matched pair of points <span class="math inline">\(x\)</span> and <span class="math inline">\(y\)</span>, the position at time <span class="math inline">\(t\)</span> is <span class="math inline">\((1-t)x+ty\)</span>.</p>
 <figure>
   <a href="assets/circles.svg"><img src="assets/circles.svg" alt="Exact and sliced-support WoW show almost identical snapshots of eight small circles growing as they move up. Time reads from top to bottom at zero, one-half and one." width="720" height="367" /></a>
-  <figcaption>Time runs from top to bottom. The panels share physical coordinates, so the rings move upward within them. Sliced support uses 32 slices at each level. Color follows the source cloud.</figcaption>
+  <figcaption>Time runs from top to bottom. Both columns use the same spatial coordinates, and colors track the source clouds. The sparse solver uses 32 slices at each level.</figcaption>
 </figure>
 
-<p>Both methods make the same eight cloud matches and agree on 216 of the 240 point matches. The shared upward motion accounts for most of the transport cost, so the objective is fairly insensitive to small differences in point matching.</p>
-<p>The second example opens the rings into arcs of different widths and orientations and moves each cloud by a different offset. It uses one seed, with the same clouds and the same 32 inner slices in every sparse column. Only <span class="math inline">\(L\)</span>, the number of outer slices that propose cloud pairs, changes.</p>
+<p>Both methods choose the same eight cloud pairs and agree on 216 of the 240 point matches. The shared upward shift accounts for most of the cost, so the relative cost gap is small.</p>
+<p>The second example turns the rings into arcs of different widths and orientations and shifts each cloud by a different amount. The sparse columns use the same clouds, seed, and 32 inner slices. Only the number of outer slices changes.</p>
 <figure>
   <a href="assets/warped-circles.svg?v=2"><img src="assets/warped-circles.svg?v=2" alt="Eight rings turn into asymmetric arcs. The columns show exact WoW, then sliced support with 32, 4 and 1 outer slices. Time runs from top to bottom. With one outer slice, three colors end in different arcs than in the exact column." width="720" height="346" loading="lazy" /></a>
-  <figcaption>One seed, eight clouds and 48 points per cloud. Time runs from top to bottom in every column. The inner slice count <i>K</i> stays at 32.</figcaption>
+  <figcaption>Eight clouds with 48 points each. Time runs from top to bottom in every column.</figcaption>
 </figure>
 
-<p>One outer slice changes three of the eight cloud matches. The blue, light blue and red arcs make the difference visible at the midpoint. Four outer slices recover all eight exact cloud matches in this example. Increasing to 32 outer slices adds candidate pairs and leaves the interpolation unchanged. In both cases the squared cost is 0.08% above the exact optimum. <a href="assets/warped-circles.json">Warped-circle results</a></p>
+<p>One outer slice changes three of the eight cloud matches, visible in the blue, light blue, and red arcs at the midpoint. Four slices recover all eight exact cloud matches. Going from four to 32 adds candidate pairs and leaves the interpolation unchanged. Both solutions cost 0.08% more than exact squared WoW. <a href="assets/warped-circles.json">Warped-circle results</a></p>
 <h2 id="benchmarks">Runtime and matching error in 3D</h2>
 
-<p>The runtime benchmark uses synthetic <strong>3D point clouds</strong> and 32 slices at each level. A speedup of 2× means the sparse solve took half the CPU time of the exact solve. A cost error of 20% means the returned matching costs 20% more than the exact optimum on the squared WoW scale.</p>
+<p>The benchmark uses synthetic <strong>3D clouds</strong> and 32 slices at each level. A 2× speedup means the sparse solve takes half as long as exact WoW. A 20% cost error means the returned matching costs 1.2 times the exact squared WoW optimum.</p>
 <figure>
   <a href="assets/scaling.svg"><img src="assets/scaling.svg" alt="Top panel shows speedup over exact WoW at five explicitly labeled cloud and point counts. Bottom panel compares relative squared-cost errors for sliced and random matchings on four 3D datasets." width="619" height="515" loading="lazy" /></a>
-  <figcaption>Top shows CPU speedups with 32 outer and 32 inner slices. Bars show the range across seeds where available. Bottom shows cost errors on a log scale, with 64 clouds in each batch and 128 points per cloud.</figcaption>
+  <figcaption>Dots in the top panel show median speedups. Bars span the measured range for runs with multiple seeds. The lower panel shows cost errors on a log scale for batches of 64 clouds with 128 points each.</figcaption>
 </figure>
 
-<p>For the three template datasets with 64 clouds and 128 points per cloud, the sliced solver was 22–25% above exact WoW. Randomly choosing candidate pairs with the same edge budget gave much larger gaps, from 745% to 1,276%. The two batches share the underlying templates and locations, which gives the slices a strong signal. For independent Gaussian clouds of the same size, the sliced solver’s 21.2% error was close to the 20.6% error of a random cloud assignment with exact point matching.</p>
-<p>For deformed templates with 128 clouds and 128 points per cloud, the sparse solve was <strong>3.49× faster</strong> at <strong>21.2% cost error</strong> in the measured run. At the same slice budget, the error reached 95.9% for 256 clouds with 64 points per cloud. The speed and accuracy depend on both slice counts and the geometry of the data. Comparing runtime at the same accuracy would require tuning the slice counts for each batch size.</p>
+<p>On the three template datasets, each with 64 clouds and 128 points per cloud, sliced support gave 22–25% cost error. Random support gave 745–1,276% error. The random graphs start with a random one-to-one matching and add edges until they match the sliced solver’s cloud-pair count and total point-pair count. The two batches share templates and cloud locations, which can make the relevant pairs easier to find from slices.</p>
+<p>On independent Gaussian clouds of the same size, sliced support gave a median error of 21.2%. The median expected error for a uniformly random cloud assignment with exact point matching was 20.6%.</p>
+<p>For deformed templates with 128 clouds and 128 points per cloud, the sparse solve ran <strong>3.49× faster</strong> with <strong>21.2% error</strong>. At the same slice budget, the error reached <strong>95.9%</strong> for 256 clouds with 64 points per cloud. A runtime comparison at fixed accuracy would require tuning the slice counts for each size.</p>
 <h2 id="outer-slice-sweep">A small check on the outer slice count</h2>
 
-<p>This sweep uses two independent batches of <strong>32 standard Gaussian clouds with 48 points each in 3D</strong>, repeated with three seeds. More outer slices add candidate cloud pairs. The same 16 inner slices are used throughout the sparse point solves. The exact-point column uses the same cloud graph to isolate the error from outer support.</p>
+<p>For each of three seeds, the sweep draws two independent batches of <strong>32 clouds with 48 standard Gaussian points each in 3D</strong>. The outer slice count varies and the inner count stays at 16. Solving exact point assignments on the same cloud candidates isolates the error from restricting the cloud pairs.</p>
 <div class="table-with-note">
   <div class="table-scroll">
     <table>
@@ -98,15 +101,15 @@
       </tbody>
     </table>
   </div>
-  <p class="table-note">Medians across three seeds. Errors are relative to exact squared WoW.</p>
+  <p class="table-note">Medians across three seeds. The second column gives the share of all cloud pairs retained. Errors are relative to exact squared WoW.</p>
 </div>
 
-<p>By 64 outer slices, exact point matching on the retained cloud graph is within 0.3% of the optimum. With 16 inner slices, the gap is still 17.9%. In this example, expanding the outer graph further leaves little room for improvement unless the point-level support improves too. <a href="assets/outer-slice-sweep.json">Sweep data</a> · <a href="https://github.com/MoePien/Sparse_Lifted_Hierarchical_Optimal_Transport/blob/main/benchmarks/outer_slice_sweep.py">Sweep code</a></p>
+<p>At 64 outer slices, the cost is 0.3% above optimum with exact point matching and 17.9% above optimum with 16 inner slices. On this cloud graph, most of the remaining error comes from restricting the point pairs. <a href="assets/outer-slice-sweep.json">Sweep data</a> · <a href="https://github.com/MoePien/Sparse_Lifted_Hierarchical_Optimal_Transport/blob/main/benchmarks/outer_slice_sweep.py">Sweep code</a></p>
 <h2 id="code">Code</h2>
 
-<p>The Python library returns the cloud and point matches, so it can be used to compare batches or interpolate between them. The outer and inner slice counts can be set independently, and an exact solver is available as a reference for small batches. <a href="https://github.com/MoePien/Sparse_Lifted_Hierarchical_Optimal_Transport">Sparse Lifted Hierarchical Optimal Transport on GitHub</a></p>
+<p>The Python library returns the cloud and point matches for comparison or interpolation. It takes two batches with the same number of clouds and the same number of points per cloud, with uniform weights at both levels. Set the two slice counts independently, or use exact WoW as a reference for small batches. <a href="https://github.com/MoePien/Sparse_Lifted_Hierarchical_Optimal_Transport">Sparse Lifted Hierarchical Optimal Transport on GitHub</a></p>
 <aside class="post-disclaimer">
-  <strong>Experiment details.</strong> The scaling benchmark uses synthetic data and one CPU BLAS thread. The smaller configurations use three data seeds and the largest use one. Random-support costs average three graph draws per data seed. <a href="assets/results.json">Raw scaling benchmark data</a>.
+  <strong>Experiment details.</strong> The scaling benchmark uses one CPU BLAS thread. Smaller configurations use three data seeds and the largest use one. Random-support costs average three graph draws per seed. <a href="assets/results.json">Raw scaling benchmark data</a>.
 </aside>
 
 <h2 id="references">References</h2>
@@ -119,6 +122,9 @@
 <li><a href="https://arxiv.org/abs/2410.12176">Expected Sliced Transport Plans</a></li>
 <li><a href="https://arxiv.org/abs/2508.01243">Sliced Transport Plans</a></li>
 </ul>
+<aside class="post-disclaimer">
+  This post and the code are AI-assisted and all vibes. They’re here in case anyone ever needs a fast hierarchical optimal transport solver.
+</aside>
         </div>
       </article>
     </main>
