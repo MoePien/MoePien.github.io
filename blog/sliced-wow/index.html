@@ -30,22 +30,22 @@
                     <p class="post-meta">Published 18 December 2026</p>
                   </header>
         <div class="post-body">
-<p>I read the SinkSLOT paper recently and liked the idea of using slices to decide which pairs are worth looking at. Exact Wasserstein-over-Wasserstein (WoW) gets expensive quickly. Slicing is fast because the transport on each line is just a sort. A good match on that line can still be a pretty bad match in the original space. SinkSLOT uses the sliced plans to build a small graph and solves transport on that graph. I wanted to try the same idea at both levels of WoW. <a href="https://arxiv.org/abs/2608.28262">SinkSLOT</a></p>
+<p>I read the <a href="https://arxiv.org/abs/2608.28262">SinkSLOT paper</a> recently and liked the idea of using slices to decide which pairs are worth looking at. Exact Wasserstein-over-Wasserstein (WoW) gets expensive quickly. Slicing is fast because the transport on each line is just a sort. A good match on that line can still be a pretty bad match in the original space. SinkSLOT uses the sliced plans to build a small graph and solves transport on that graph. I wanted to try the same idea at both levels of WoW.</p>
 <p>WoW has come up in a few things we’ve worked on together.</p>
 <ol type="1">
-<li><strong>Comparing distributions of point clouds.</strong> A batch can contain a range of shapes. WoW compares two batches by matching the clouds as well as the points inside them. <a href="https://arxiv.org/abs/2509.22138">Our double-sliced Wasserstein paper</a></li>
-<li><strong>Training generative models for point clouds.</strong> Nested couplings give flow matching pairs of clouds and correspondences between their points. <a href="https://arxiv.org/abs/2605.08424">Generalized Wasserstein Flow Matching</a></li>
-<li><strong>Comparing language models.</strong> In SOL, each text is a cloud of contextual token embeddings. Comparing distributions of those clouds gives a way to evaluate generated text against reference text. <a href="https://arxiv.org/abs/2610.06513">SOL</a></li>
+<li><strong>Comparing distributions of point clouds.</strong> A batch can contain a range of shapes. WoW compares two batches by matching the clouds as well as the points inside them (see <a href="https://arxiv.org/abs/2509.22138">our double-sliced Wasserstein paper</a>).</li>
+<li><strong>Training generative models for point clouds.</strong> Nested couplings give flow matching pairs of clouds and correspondences between their points (see <a href="https://arxiv.org/abs/2605.08424">Generalized Wasserstein Flow Matching</a>).</li>
+<li><strong>Comparing language models.</strong> In <a href="https://arxiv.org/abs/2610.06513">SOL</a>, each text is a cloud of contextual token embeddings. Comparing distributions of those clouds gives a way to evaluate generated text against reference text.</li>
 </ol>
 <h2 id="one-slice">A recap of double-sliced Wasserstein</h2>
 
-<p>In our ICLR paper, Robert Beinert and I used two projections to make the cloud comparison cheaper. A double slice first projects every cloud onto the same line. Sorting the projected points gives one quantile curve per cloud. Taking the inner product of each curve with the same Gaussian-process draw gives one score per cloud. Sort the two batches of scores and match equal ranks. Keeping track of the cloud labels turns that last sort into one outer transport plan. <a href="https://arxiv.org/abs/2509.22138">Slicing Wasserstein over Wasserstein via Functional Optimal Transport</a></p>
+<p>The construction in <a href="https://arxiv.org/abs/2509.22138">our ICLR paper on DSW</a> uses two projections to make the cloud comparison cheaper. A double slice first projects every cloud onto the same line. Sorting the projected points gives one quantile curve per cloud. Taking the inner product of each curve with the same Gaussian-process draw gives one score per cloud. Sort the two batches of scores and match equal ranks. Keeping track of the cloud labels turns that last sort into one outer transport plan.</p>
 <figure>
   <a href="assets/dsw-plan.svg"><img src="assets/dsw-plan.svg" alt="Five source and five target clouds are projected along one direction, represented by quantile steps, and scored against one Gaussian-process function. Colored points on two scalar axes are matched by rank." width="756" height="241" /></a>
   <figcaption>One double slice, drawn in the spirit of Figure 1 of SOL. The little cloud panels show each cloud in a local view. The quantiles and scores use the original coordinates.</figcaption>
 </figure>
 
-<p>DSW averages the costs seen in the slices. Another option is to lift each plan back to the original point labels and average the plans themselves. Liu, Kolouri and coauthors introduced expected sliced transport plans this way. Tanguy, Chapel and Delon extended the construction to general measures. These are valid couplings, and their quality as approximations depends on which geometry the projections capture. In particular, a slice budget that works in one ambient dimension need not give the same accuracy in another. <a href="https://arxiv.org/abs/2410.12176">Expected Sliced Transport Plans</a> · <a href="https://arxiv.org/abs/2508.01243">Sliced Transport Plans</a></p>
+<p>DSW averages the costs seen in the slices. For ordinary sliced transport, lifting the plans back to the original space and averaging them gives a coupling for empirical measures (see <a href="https://arxiv.org/abs/2410.12176">Expected Sliced Transport Plans</a>). This construction also extends to general measures, including continuous ones (see <a href="https://arxiv.org/abs/2508.01243">Sliced Transport Plans</a>). How closely these couplings approximate optimal transport depends on the geometry captured by the projections. A slice budget that works in one ambient dimension may give different accuracy in another.</p>
 <h2 id="sparse-ot">From sliced plans to sparse OT</h2>
 
 <p>Exact WoW starts by matching points for every possible pair of clouds. With 64 clouds in each batch, that is 4,096 point-matching problems before choosing the 64 cloud pairs. The sparse version uses <span class="math inline">\(L\)</span> double slices to propose cloud pairs and keeps every pair that appears in at least one slice. Inside each retained pair, <span class="math inline">\(K\)</span> ordinary slices propose point pairs in the same way. The final assignments use original-space distances on the retained edges.</p>
@@ -54,10 +54,10 @@
   <figcaption>Rows are source indices and columns are target indices. The dots are the chosen edges. The zoom opens the point-level graph inside one chosen cloud pair.</figcaption>
 </figure>
 
-<p>SinkSLOT uses the averaged plan as a reference for an entropic solve. The nested solver here uses the set of proposed pairs at each level and solves unregularized assignments. Each slice already supplies a complete matching, so the union always has a feasible one. Its original-space cost is an upper bound on the exact optimum, up to numerical precision. <a href="https://arxiv.org/abs/2608.28262">SinkSLOT</a></p>
+<p><a href="https://arxiv.org/abs/2608.28262">SinkSLOT</a> uses the averaged plan as a reference for an entropic solve. The nested solver here uses the set of proposed pairs at each level and solves unregularized assignments. Each slice already supplies a complete matching, so the union always has a feasible one. Its original-space cost is an upper bound on the exact optimum, up to numerical precision.</p>
 <h2 id="circles">Interpolation in 2D</h2>
 
-<p>The first example follows the circles in our flow-matching paper. Eight small rings grow from radius 0.5 to 2 and move up by 10. Once the clouds and points are matched, each point is placed at <span class="math inline">\((1-t)x+ty\)</span> for its matched endpoints <span class="math inline">\(x\)</span> and <span class="math inline">\(y\)</span>. <a href="https://arxiv.org/html/2605.08424v2#S4.SS2">Generalized Wasserstein Flow Matching, Figure 1</a></p>
+<p>The first example follows the circles in our flow-matching paper (see <a href="https://arxiv.org/html/2605.08424v2#S4.SS2">Figure 1 of Generalized Wasserstein Flow Matching</a>). Eight small rings grow from radius 0.5 to 2 and move up by 10. Once the clouds and points are matched, each point is placed at <span class="math inline">\((1-t)x+ty\)</span> for its matched endpoints <span class="math inline">\(x\)</span> and <span class="math inline">\(y\)</span>.</p>
 <figure>
   <a href="assets/circles.svg"><img src="assets/circles.svg" alt="Exact and sliced-support WoW show almost identical snapshots of eight small circles growing as they move up. Time reads from top to bottom at zero, one-half and one." width="720" height="367" /></a>
   <figcaption>Time runs from top to bottom. The panels share physical coordinates, so the rings move upward within them. Sliced support uses 32 slices at each level. Color follows the source cloud.</figcaption>
@@ -108,6 +108,17 @@
 <aside class="post-disclaimer">
   <strong>Experiment details.</strong> The scaling benchmark uses synthetic data and one CPU BLAS thread. The smaller configurations use three data seeds and the largest use one. Random-support costs average three graph draws per data seed. <a href="assets/results.json">Raw scaling benchmark data</a>.
 </aside>
+
+<h2 id="references">References</h2>
+
+<ul>
+<li><a href="https://arxiv.org/abs/2608.28262">SinkSLOT: Sinkhorn via Sparse Lifted Optimal Transport</a></li>
+<li><a href="https://arxiv.org/abs/2509.22138">Slicing Wasserstein over Wasserstein via Functional Optimal Transport</a></li>
+<li><a href="https://arxiv.org/abs/2605.08424">Generalized Wasserstein Flow Matching: Nested Couplings for Point Cloud Generation</a></li>
+<li><a href="https://arxiv.org/abs/2610.06513">SOL: Measuring Gaps between Text Distributions by Double Sliced Wasserstein Metrics</a></li>
+<li><a href="https://arxiv.org/abs/2410.12176">Expected Sliced Transport Plans</a></li>
+<li><a href="https://arxiv.org/abs/2508.01243">Sliced Transport Plans</a></li>
+</ul>
         </div>
       </article>
     </main>
