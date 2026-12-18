@@ -66,13 +66,13 @@
 </figure>
 
 <p>Both methods choose the same eight cloud pairs and agree on 216 of the 240 point matches. The shared upward shift accounts for most of the cost, so the relative cost gap is small.</p>
-<p>The second example turns the rings into arcs of different widths and orientations and shifts each cloud by a different amount. The sparse columns use the same clouds, seed, and 32 inner slices. Only the number of outer slices changes.</p>
+<p>The second example turns the rings into arcs of different widths and orientations and shifts each cloud by a different amount. All columns use the same clouds. The sparse runs share a seed, and the outer-slice comparison holds the inner count at 32.</p>
 <figure>
-  <a href="assets/warped-circles.svg?v=2"><img src="assets/warped-circles.svg?v=2" alt="Eight rings turn into asymmetric arcs. The columns show exact WoW, then sliced support with 32, 4 and 1 outer slices. Time runs from top to bottom. With one outer slice, three colors end in different arcs than in the exact column." width="720" height="346" loading="lazy" /></a>
+  <a href="assets/warped-circles.svg?v=3"><img src="assets/warped-circles.svg?v=3" alt="Eight rings turn into asymmetric arcs. The first column is exact WoW. The next three use 32 inner slices and 32, 4, and 1 outer slices. The last uses 1 outer slice and 2 inner slices. Time runs from top to bottom." width="720" height="346" loading="lazy" /></a>
   <figcaption>Eight clouds with 48 points each. Time runs from top to bottom in every column.</figcaption>
 </figure>
 
-<p>One outer slice changes three of the eight cloud matches, visible in the blue, light blue, and red arcs at the midpoint. Four slices recover all eight exact cloud matches. Going from four to 32 adds candidate pairs and leaves the interpolation unchanged. Both solutions cost 0.08% more than exact squared WoW. <a href="assets/warped-circles.json">Warped-circle results</a></p>
+<p>With 32 inner slices, one outer slice changes three of the eight cloud matches, visible in the blue, light blue, and red arcs at the midpoint. Four outer slices recover all eight exact cloud matches. Going from four to 32 adds candidate pairs and leaves the interpolation unchanged. Both solutions cost 0.08% more than exact squared WoW. <a href="assets/warped-circles.json">Warped-circle results</a></p>
 <h2 id="benchmarks">Runtime and matching error in 3D</h2>
 
 <p>The benchmark uses synthetic <strong>3D clouds</strong> and 32 slices at each level. A 2× speedup means the sparse solve takes half as long as exact WoW. A 20% cost error means the returned matching costs 1.2 times the exact squared WoW optimum.</p>
