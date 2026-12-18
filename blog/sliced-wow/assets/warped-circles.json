@@ -1,0 +1,29 @@
+{
+  "measures": 8,
+  "points": 48,
+  "seed": 26,
+  "inner_slices": 32,
+  "comparisons": [
+    {
+      "outer_slices": 1,
+      "relative_error_percent": 86.74802605082033,
+      "same_outer_pairs": 5,
+      "same_point_pairs": 179,
+      "outer_edges": 8
+    },
+    {
+      "outer_slices": 4,
+      "relative_error_percent": 0.08104404226989548,
+      "same_outer_pairs": 8,
+      "same_point_pairs": 294,
+      "outer_edges": 24
+    },
+    {
+      "outer_slices": 32,
+      "relative_error_percent": 0.08104404226989548,
+      "same_outer_pairs": 8,
+      "same_point_pairs": 294,
+      "outer_edges": 50
+    }
+  ]
+}
